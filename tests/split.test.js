@@ -1,0 +1,18 @@
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { toCents, fromCents, shares, balances, settle, totalSpent, perPerson } from '../src/split.js';
+const sum = o => Object.values(o).reduce((a, b) => a + b, 0);
+test('cents', () => { assert.equal(toCents('12.34'), 1234); assert.equal(toCents(0.1 + 0.2), 30); assert.equal(fromCents(1205), '12.05'); });
+test('even split', () => assert.deepEqual(shares(900, ['a', 'b', 'c']), { a: 300, b: 300, c: 300 }));
+test('remainder cents distributed', () => { const s = shares(1000, ['a', 'b', 'c']); assert.equal(sum(s), 1000); assert.deepEqual(Object.values(s).sort(), [333, 333, 334]); });
+test('weighted', () => assert.deepEqual(shares(1000, ['a', 'b'], [3, 1]), { a: 750, b: 250 }));
+test('weighted sums exactly', () => assert.equal(sum(shares(999, ['a', 'b', 'c'], [1, 2, 4])), 999));
+test('no one', () => assert.throws(() => shares(100, [])));
+test('bad weights', () => assert.throws(() => shares(100, ['a'], [0])));
+test('balances sum to zero', () => { const b = balances(['a', 'b', 'c'], [{ paidBy: 'a', cents: 3000, among: ['a', 'b', 'c'] }, { paidBy: 'b', cents: 1000, among: ['b', 'c'] }]); assert.equal(sum(b), 0); assert.equal(b.a, 2000); });
+test('payer not among', () => { const b = balances(['a', 'b'], [{ paidBy: 'a', cents: 1000, among: ['b'] }]); assert.deepEqual(b, { a: 1000, b: -1000 }); });
+test('settle simple', () => assert.deepEqual(settle({ a: 500, b: -500 }), [{ from: 'b', to: 'a', cents: 500 }]));
+test('settle min transfers', () => { const tx = settle({ a: 700, b: 300, c: -400, d: -600 }); assert.ok(tx.length <= 3); assert.equal(tx.reduce((s, t) => s + t.cents, 0), 1000); });
+test('settle clears everyone', () => { const bal = { a: 1234, b: -234, c: -500, d: -500 }; const left = { ...bal }; for (const t of settle(bal)) { left[t.from] += t.cents; left[t.to] -= t.cents; } assert.ok(Object.values(left).every(v => v === 0)); });
+test('settle empty', () => assert.deepEqual(settle({ a: 0, b: 0 }), []));
+test('totals', () => assert.equal(totalSpent([{ cents: 100 }, { cents: 250 }]), 350));
+test('per person', () => { const p = perPerson(['a', 'b'], [{ paidBy: 'a', cents: 1000, among: ['a', 'b'] }]); assert.deepEqual(p, { a: { paid: 1000, owes: 500 }, b: { paid: 0, owes: 500 } }); });
